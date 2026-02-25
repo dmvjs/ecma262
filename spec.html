@@ -21291,6 +21291,7 @@
       HoistableDeclaration[?Yield, ?Await, ~Default]
       ClassDeclaration[?Yield, ?Await, ~Default]
       LexicalDeclaration[+In, ?Yield, ?Await]
+      QuantumDeclaration[?Yield, ?Await]
 
     HoistableDeclaration[Yield, Await, Default] :
       FunctionDeclaration[?Yield, ?Await, ?Default]
@@ -21535,6 +21536,96 @@
           1. Let _env_ be the running execution context's LexicalEnvironment.
           1. Return ? BindingInitialization of |BindingPattern| with arguments _value_ and _env_.
         </emu-alg>
+      </emu-clause>
+    </emu-clause>
+
+    <emu-clause id="sec-quantum-entangled-declarations">
+      <h1>Quantum Entangled Declarations</h1>
+      <emu-note>
+        <p>A `const[a, b]` declaration creates two <em>QuantumValue objects</em> that share a <em>QuantumEntanglementRecord</em>. Each QuantumValue is thenable: it participates in the Promise resolution process when awaited or passed to `Promise.resolve()`. The entangled pair is in an indeterminate state until either value is first observed. The first observation non-deterministically resolves one to *+0𝔽* and the other to *1𝔽*; subsequent observations of either value return the same result. This models quantum entanglement: the values are correlated but indeterminate until one is observed, and observing one instantly determines the other.</p>
+      </emu-note>
+      <h2>Syntax</h2>
+      <emu-grammar type="definition">
+        QuantumDeclaration[Yield, Await] :
+          `const` `[` QuantumBinding[?Yield, ?Await] `,` QuantumBinding[?Yield, ?Await] `]` `;`
+
+        QuantumBinding[Yield, Await] :
+          BindingIdentifier[?Yield, ?Await]
+      </emu-grammar>
+
+      <emu-clause id="sec-quantum-entanglement-record">
+        <h1>QuantumEntanglementRecord</h1>
+        <p>A <dfn id="quantum-entanglement-record">QuantumEntanglementRecord</dfn> is a Record with the following fields:</p>
+        <emu-table caption="QuantumEntanglementRecord Fields">
+          <table>
+            <thead>
+              <tr><th>Field Name</th><th>Value</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>[[Observed]]</td><td>a Boolean</td><td>Initially *false*. Set to *true* when either entangled QuantumValue is first observed.</td></tr>
+              <tr><td>[[ResolvedValue]]</td><td>*+0𝔽* or *1𝔽* or ~empty~</td><td>Initially ~empty~. Set to the primary binding's resolved value upon first observation.</td></tr>
+            </tbody>
+          </table>
+        </emu-table>
+      </emu-clause>
+
+      <emu-clause id="sec-quantum-value-objects">
+        <h1>QuantumValue Objects</h1>
+        <p>A <dfn id="quantum-value-object">QuantumValue object</dfn> is an ordinary object with the following additional internal slots:</p>
+        <ul>
+          <li>[[QuantumEntanglementRecord]]: a QuantumEntanglementRecord shared with its entangled partner.</li>
+          <li>[[QuantumPolarity]]: either ~primary~ or ~complement~.</li>
+        </ul>
+        <p>A QuantumValue object has an own data property named *"then"* whose value is a built-in function as described in <emu-xref href="#sec-quantumvalue-then"></emu-xref>. This makes it a thenable and therefore usable with `await` and `Promise.resolve()`.</p>
+
+        <emu-clause id="sec-quantumvalue-then" type="built-in function">
+          <h1>QuantumValue.then ( _onFulfilled_, _onRejected_ )</h1>
+          <p>This function implements the thenable interface. When called during Promise resolution, it observes the quantum state and resolves with the binding's determined value.</p>
+          <emu-alg>
+            1. Let _qv_ be the *this* value.
+            1. If _qv_ does not have a [[QuantumEntanglementRecord]] internal slot, throw a *TypeError* exception.
+            1. Let _qer_ be _qv_.[[QuantumEntanglementRecord]].
+            1. If _qer_.[[Observed]] is *false*, then
+              1. Let _bit_ be a Number that is either *+0𝔽* or *1𝔽*, obtained from a cryptographically secure random source provided by the host environment.
+              1. Set _qer_.[[ResolvedValue]] to _bit_.
+              1. Set _qer_.[[Observed]] to *true*.
+            1. Let _v_ be _qer_.[[ResolvedValue]].
+            1. If _qv_.[[QuantumPolarity]] is ~complement~, then
+              1. If _v_ is *+0𝔽*, set _v_ to *1𝔽*. Otherwise set _v_ to *+0𝔽*.
+            1. Perform ? Call(_onFulfilled_, *undefined*, « _v_ »).
+            1. Return *undefined*.
+          </emu-alg>
+        </emu-clause>
+      </emu-clause>
+
+      <emu-clause id="sec-quantum-entangled-declarations-static-semantics-early-errors">
+        <h1>Static Semantics: Early Errors</h1>
+        <emu-grammar>QuantumDeclaration : `const` `[` QuantumBinding `,` QuantumBinding `]` `;`</emu-grammar>
+        <ul>
+          <li>
+            It is a Syntax Error if the StringValue of the first |QuantumBinding|'s |BindingIdentifier| is the same as the StringValue of the second |QuantumBinding|'s |BindingIdentifier|.
+          </li>
+        </ul>
+      </emu-clause>
+
+      <emu-clause id="sec-quantum-entangled-declarations-runtime-semantics-evaluation" type="sdo">
+        <h1>Runtime Semantics: Evaluation</h1>
+        <emu-grammar>QuantumDeclaration : `const` `[` QuantumBinding `,` QuantumBinding `]` `;`</emu-grammar>
+        <emu-alg>
+          1. Let _name1_ be the StringValue of the first |QuantumBinding|'s |BindingIdentifier|.
+          1. Let _name2_ be the StringValue of the second |QuantumBinding|'s |BindingIdentifier|.
+          1. Let _lhs1_ be ! ResolveBinding(_name1_).
+          1. Let _lhs2_ be ! ResolveBinding(_name2_).
+          1. Let _qer_ be a new QuantumEntanglementRecord { [[Observed]]: *false*, [[ResolvedValue]]: ~empty~ }.
+          1. Let _qv1_ be a new QuantumValue object with [[QuantumEntanglementRecord]]: _qer_ and [[QuantumPolarity]]: ~primary~.
+          1. Let _qv2_ be a new QuantumValue object with [[QuantumEntanglementRecord]]: _qer_ and [[QuantumPolarity]]: ~complement~.
+          1. Perform ! InitializeReferencedBinding(_lhs1_, _qv1_).
+          1. Perform ! InitializeReferencedBinding(_lhs2_, _qv2_).
+          1. Return ~empty~.
+        </emu-alg>
+        <emu-note>
+          <p>Both bindings hold QuantumValue objects. The quantum state remains indeterminate until either binding is first awaited. Assignments to either binding after initialization will throw a *TypeError*, consistent with the behaviour of `const` bindings.</p>
+        </emu-note>
       </emu-clause>
     </emu-clause>
 
